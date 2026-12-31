@@ -151,12 +151,27 @@ fieldset input{width:20px;min-height:20px;height:20px;accent-color:var(--pinktex
 #dirBox{display:grid;gap:14px;background:light-dark(#FFF3F8,#38192A);border-radius:16px;padding:16px}
 #conjBox{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end}#conjBox label:first-child{grid-column:1/-1}
 #fLlega{font-weight:700}
-#recibo{font-weight:700;color:light-dark(#0E6B38,#7FD9A4)}
+#conf-pedido{border:0;width:100%;background:var(--pink);color:#fff;font-weight:700;font-size:18px;padding:15px;border-radius:99px;min-height:54px}#conf-pedido:disabled{opacity:.65;cursor:wait}
+#hecho{outline:0}#hTxt{margin-top:12px;max-width:46ch}
+#hCodBox{margin:20px 0;font-weight:500}#hCod{display:block;font:800 clamp(52px,9vw,76px)/1.05 "Bricolage Grotesque",system-ui,sans-serif;letter-spacing:.06em;color:var(--pinktext)}
+.hecho .recibo{background:var(--card);border-radius:20px;padding:20px}.recibo ul{list-style:none;margin:10px 0 0;padding:0}.recibo li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+#hTotal{font-size:32px;font-weight:700;margin-top:12px}#hDatos{white-space:pre-line;margin-top:6px;color:var(--soft)}
 #error{color:light-dark(#A81919,#FFA398);font-weight:700}
 .nota{font-size:14px;color:var(--soft)}
 @media(max-width:700px){.pedido .in{grid-template-columns:minmax(0,1fr)}}
 </style>
-<section class="band pedido" id="pedido"><div class="in">
+<section class="band pedido" id="pedido">
+<div class="in hecho" id="hecho" tabindex="-1" hidden>
+  <div>
+    <h2 id="hTit"></h2>
+    <p id="hTxt"></p>
+    <p id="hCodBox">Tu código<b id="hCod"></b></p>
+    <a id="wa" href="https://wa.me/" target="_blank" rel="noopener">Enviar por WhatsApp</a>
+    <div class="fila"><button type="button" class="min" id="copiar">Copiar el pedido</button><button type="button" class="min" id="otro">Hacer otro pedido</button></div>
+  </div>
+  <div class="recibo"><h3>Resumen</h3><ul id="hLista"></ul><p class="big" id="hTotal"></p><p id="hDatos"></p></div>
+</div>
+<div class="in" id="armar">
   <div>
     <h2>Tu pedido</h2>
     <div id="vacio"><p>Todavía está vacío. Escoge tus sabores y aquí terminas en un minuto.</p><a href="#sabores">Escoger sabores</a></div>
@@ -168,7 +183,7 @@ fieldset input{width:20px;min-height:20px;height:20px;accent-color:var(--pinktex
   </div>
   <form id="f" novalidate>
     <label><span>Tu nombre</span><input id="nombre" autocomplete="name" maxlength="60"></label>
-    <label><span>Tu celular (opcional)</span><input id="tel" type="tel" inputmode="tel" autocomplete="tel" maxlength="20"></label>
+    <label><span>Tu WhatsApp</span><input id="tel" type="tel" inputmode="tel" placeholder="Ej. 300 123 4567" autocomplete="tel" maxlength="20"></label>
     <fieldset><legend>¿Cómo lo recibes?</legend>
       <label><input type="radio" name="entrega" id="entD" value="Domicilio"><span id="domTxt">A domicilio</span></label>
       <label><input type="radio" name="entrega" id="entR" value="Recoger">Lo recojo</label>
@@ -196,10 +211,9 @@ fieldset input{width:20px;min-height:20px;height:20px;accent-color:var(--pinktex
     <details class="nt" id="nt"><summary>Agregar una nota</summary><label><span>Nota</span><textarea id="nota" maxlength="300" placeholder="Hora, referencias o algo que debamos saber"></textarea></label></details>
     <p id="error" role="alert" hidden></p>
     <p id="fLlega"></p>
-    <a id="wa" href="https://wa.me/" target="_blank" rel="noopener">Enviar pedido por WhatsApp</a>
-    <div class="fila"><button type="button" class="min" id="copiar">Copiar el pedido</button><button type="button" class="min" id="vaciar">Vaciar pedido</button></div>
-    <p id="recibo" role="status" hidden></p>
-    <p class="nota">No pagas nada ahora. Se abre WhatsApp con tu mensaje listo, lo envías y te confirmamos. Usamos tus datos solo para atender este pedido.</p>
+    <button type="submit" id="conf-pedido">Confirmar pedido</button>
+    <div class="fila"><button type="button" class="min" id="vaciar">Vaciar pedido</button></div>
+    <p class="nota">No pagas nada ahora. Al confirmar te damos un código y te escribimos por WhatsApp para coordinar. Usamos tus datos solo para atender este pedido.</p>
   </form>
 </div></section>
 
@@ -315,9 +329,9 @@ const dibujo = (id, i) => `<svg viewBox="0 0 200 142" aria-hidden="true">${alfaj
 
 /* ---------- Estado ---------- */
 const GUARDA = "cositas_pedido_v1";
-let sinEntrega = [], wa = CONFIG.whatsapp, envio = {huella:"", id:""};
+let sinEntrega = [], wa = CONFIG.whatsapp, envio = {huella:"", id:""}, hecho = null, correos = [];
 let cat = {productos:[], promos:[]}, cant = {}, meta = null, tarjetas = {}, listo = false;
-try { const g = JSON.parse(localStorage.getItem(GUARDA) || "null"); if (g) { cant = g.cant || {}; $("nombre").value = g.nombre || ""; $("nota").value = g.nota || ""; $("tel").value = g.tel || ""; ["dir","barrio","conj","torre","piso","apto","ref"].forEach((i, k) => $(i).value = (g.casa || [])[k] || ""); $("vConj").checked = !!g.conjunto; $("vCasa").checked = !g.conjunto; if (g.entrega) $(g.entrega === "Domicilio" ? "entD" : "entR").checked = true; envio = g.envio || envio; if (g.pago) (g.pago === $("pagoT").value ? $("pagoT") : $("pagoE")).checked = true; } } catch (e) {}
+try { const g = JSON.parse(localStorage.getItem(GUARDA) || "null"); if (g) { cant = g.cant || {}; $("nombre").value = g.nombre || ""; $("nota").value = g.nota || ""; $("tel").value = g.tel || ""; ["dir","barrio","conj","torre","piso","apto","ref"].forEach((i, k) => $(i).value = (g.casa || [])[k] || ""); $("vConj").checked = !!g.conjunto; $("vCasa").checked = !g.conjunto; if (g.entrega) $(g.entrega === "Domicilio" ? "entD" : "entR").checked = true; envio = g.envio || envio; hecho = g.hecho || null; if (g.pago) (g.pago === $("pagoT").value ? $("pagoT") : $("pagoE")).checked = true; } } catch (e) {}
 const entrega = () => $("entD").checked ? "Domicilio" : $("entR").checked ? "Recoger" : "";
 const DIR = ["dir","barrio","conj","torre","piso","apto","ref"], val = i => $(i).value.trim();
 const direccion = () => {
@@ -345,7 +359,7 @@ const verEntrega = () => {
   $("entNota").textContent = e === "Domicilio" ? (GRATIS > 1 ? `El domicilio es gratis en ${CONFIG.ciudad} desde ${GRATIS} alfajores.` : `El domicilio es gratis en ${CONFIG.ciudad}.`) + " Entre semana entregamos al día siguiente. Sábados y domingos, si pides en la mañana, llega esa misma tarde. Por WhatsApp te confirmamos la hora." : "Por WhatsApp te confirmamos el lugar y la hora para recogerlo.";
 };
 const pago = () => $("pagoT").checked ? $("pagoT").value : $("pagoE").value;
-const guardar = () => { try { localStorage.setItem(GUARDA, JSON.stringify({cant, nombre:$("nombre").value, nota:$("nota").value, tel:$("tel").value, pago:pago(), entrega:entrega(), casa:DIR.map(i => $(i).value), conjunto:$("vConj").checked, envio})); } catch (e) {} };
+const guardar = () => { try { localStorage.setItem(GUARDA, JSON.stringify({cant, nombre:$("nombre").value, nota:$("nota").value, tel:$("tel").value, pago:pago(), hecho, entrega:entrega(), casa:DIR.map(i => $(i).value), conjunto:$("vConj").checked, envio})); } catch (e) {} };
 
 const textoPromo = p => p.tipo === "volumen" ? `${p.cantidad} o más a ${pesos(p.precio)} c/u` : `${p.cantidad} por ${pesos(p.precio)}`;
 
@@ -470,7 +484,7 @@ function pintar() {
   sugerir(q);
   $("detalle").textContent = q.n ? unid(q.n) + (q.usadas.length ? `, con la promo ${nombresPromos(q.usadas)}. Ahorras ${pesos(q.ahorro)}.` : ".") : "";
   $("vacio").hidden = !!q.n; $("f").hidden = !q.n;
-  $("barra").hidden = !q.n; $("recibo").hidden = true; $("bTotal").textContent = pesos(q.total); $("bCant").textContent = msg || unid(q.n) + (q.ahorro > 0 ? `, ahorras ${pesos(q.ahorro)}` : "");
+  $("barra").hidden = !q.n; $("bTotal").textContent = pesos(q.total); $("bCant").textContent = msg || unid(q.n) + (q.ahorro > 0 ? `, ahorras ${pesos(q.ahorro)}` : "");
   const tope = Math.max(0, ...cat.promos.map(p => p.cantidad)); $("bAvance").hidden = !tope; $("bAvance").firstChild.style.width = tope ? Math.min(100, q.n / tope * 100) + "%" : "0";
   $("vaciar").hidden = !q.n;
   const n = celular(wa), hayN = n.length >= 11, ver = n.replace(/^57(\d{3})(\d{3})(\d{4})$/, "$1 $2 $3");
@@ -478,50 +492,83 @@ function pintar() {
   ["hWa","cont"].forEach(i => { $(i).href = "https://wa.me/" + n + "?text=" + encodeURIComponent("¡Hola, Cositas de Lucía! Tengo una pregunta."); });
   $("hWa").textContent = hayN ? "WhatsApp " + ver : "WhatsApp: tu número"; $("cont").textContent = hayN ? "Escribir al " + ver : "Aquí va tu número";
   verLlegada(q);
+  if (q.n && hecho) { hecho = hecho.ok ? null : hecho; }
+  verHecho();
 }
 function verLlegada(q = cuenta()) {
   const l = llegada();
   $("hLlega").textContent = l.frase + "."; $("fLlega").hidden = entrega() !== "Domicilio"; $("fLlega").textContent = "Te llega " + l.cuando + ".";
-  $("wa").href = "https://wa.me/" + celular(wa) + "?text=" + encodeURIComponent(mensaje(q));
 }
+const transfiere = () => $("pagoT").checked;
 function mensaje(q = cuenta()) {
   const nom = $("nombre").value.trim(), nota = $("nota").value.trim();
   return ["¡Hola, Cositas de Lucía! Quiero hacer este pedido:", "", ...elegidos().map(p => `• ${cant[p.id]} × ${p.nombre}`), "",
     `*Total: ${pesos(q.total)}* (${unid(q.n)})`, q.usadas.length ? "Promo: " + nombresPromos(q.usadas) : null,
-    nom ? "Nombre: " + nom : null, entrega() ? "Entrega: " + (entrega() === "Domicilio" ? "a domicilio" + (cuenta().n >= GRATIS ? " (gratis)" : "") + ", " + llegada().cuando : "lo recojo") : null, val("dir") && direccion() ? "Dirección: " + direccion() : null, "Pago: " + pago(), nota ? "Nota: " + nota : null].filter(x => x !== null).join("\n");
+    nom ? "Nombre: " + nom : null, entrega() ? "Entrega: " + (entrega() === "Domicilio" ? "a domicilio" + (cuenta().n >= GRATIS ? " (gratis)" : "") + ", " + llegada().cuando : "lo recojo") : null, val("dir") && direccion() ? "Dirección: " + direccion() : null, "Pago: " + pago() + (transfiere() ? ". Envíame el código QR para pagar, por favor." : ""), nota ? "Nota: " + nota : null].filter(x => x !== null).join("\n");
 }
 function falta() {
   const [m, campo] = !cuenta().n ? ["Agrega al menos un alfajor a tu pedido."] : !$("nombre").value.trim() ? ["Escribe tu nombre para saber de quién es el pedido.", "nombre"]
+    : celular($("tel").value).length < 11 ? ["Escribe tu WhatsApp con los 10 dígitos para poder responderte.", "tel"]
     : !entrega() ? ["Escoge si lo quieres a domicilio o si lo recoges.", "entD"] : entrega() === "Domicilio" && val("dir").length < 6 ? ["Escribe la dirección donde lo entregamos.", "dir"]
     : entrega() === "Domicilio" && $("vConj").checked && !val("apto") ? ["Escribe el número de apartamento.", "apto"] : [""];
   $("error").textContent = m; $("error").hidden = !m;
   if (campo) $(campo).focus();
   return m;
 }
-/* Deja el pedido en la zona de espera de la app Control. El mismo pedido no se registra dos veces. */
-async function registrar(q) {
-  const cuerpo = {nombre:$("nombre").value.trim(), tel:celular($("tel").value), nota:$("nota").value.trim(), pago:pago(), entrega:entrega(), dir:direccion(), total:q.total, items:elegidos().map(p => ({id:p.id, qty:cant[p.id]}))};
-  try {
-    const r = await fetch(API + "pedidos?documentId=" + envio.id + (clave && "&" + clave), {method:"POST", keepalive:true, headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({fields:{json:{stringValue:JSON.stringify(cuerpo)}, at:{integerValue:String(Date.now())}}})});
-    if (!r.ok && r.status !== 409) throw new Error(r.status);
-    $("recibo").textContent = "Recibimos tu pedido " + codigo() + ". Envía también el mensaje de WhatsApp para confirmarlo.";
-  } catch (e) { $("recibo").textContent = "Envía el mensaje de WhatsApp para que nos llegue tu pedido."; }
-  $("recibo").hidden = false;
-}
+/* Confirmar: el pedido entra a la zona de espera de la app Control y el cliente recibe su código.
+   El mismo pedido no se registra dos veces, aunque se toque dos veces o se corte la señal. */
 const codigo = () => envio.id.slice(1, 5).toUpperCase();
 function preparar() {
   const h = mensaje() + $("tel").value;
   if (h !== envio.huella || !envio.id) { envio = {huella:h, id:"p" + Array.from(crypto.getRandomValues(new Uint8Array(10)), b => b.toString(16).padStart(2, "0")).join("")}; guardar(); }
 }
-$("wa").addEventListener("click", e => {
-  if (falta()) { e.preventDefault(); return; }
-  if (!conectado) return;
-  const q = cuenta(); preparar();
-  $("wa").href = "https://wa.me/" + celular(wa) + "?text=" + encodeURIComponent(mensaje(q) + "\nPedido: " + codigo());
-  registrar(q);
+async function registrar(q) {
+  if (!conectado) return true;
+  const cuerpo = {nombre:$("nombre").value.trim(), tel:celular($("tel").value), nota:$("nota").value.trim(), pago:pago(), entrega:entrega(), dir:direccion(), total:q.total, items:elegidos().map(p => ({id:p.id, qty:cant[p.id]}))};
+  const corte = new AbortController(), t = setTimeout(() => corte.abort(), 15000);
+  try {
+    const r = await fetch(API + "pedidos?documentId=" + envio.id + (clave && "&" + clave), {method:"POST", keepalive:true, signal:corte.signal, headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({fields:{json:{stringValue:JSON.stringify(cuerpo)}, at:{integerValue:String(Date.now())}}})});
+    return r.ok || r.status === 409;
+  } catch (e) { return false; } finally { clearTimeout(t); }
+}
+/* Aviso por correo al negocio (web3forms.com). Sin celular ni dirección: esos datos quedan solo en la app Control. */
+function avisar(h) {
+  const texto = ["Código: " + h.codigo, "Cliente: " + $("nombre").value.trim(), ...h.items.map(([n, k]) => k + " × " + n), "Total: " + pesos(h.total),
+    "Entrega: " + (entrega() === "Domicilio" ? "a domicilio, " + llegada().cuando : "lo recoge"), "Pago: " + pago(), "", "Abre la app Control, pestaña Tienda, para ver los datos y confirmar la venta."].join("\n");
+  correos.forEach(k => fetch("https://api.web3forms.com/submit", {method:"POST", keepalive:true, headers:{"Content-Type":"application/json", Accept:"application/json"},
+    body:JSON.stringify({access_key:k, subject:"Nuevo pedido " + h.codigo + " · " + pesos(h.total), from_name:"Cositas de Lucía", message:texto})}).catch(() => {}));
+}
+function verHecho() {
+  $("hecho").hidden = !hecho; $("armar").hidden = !!hecho;
+  if (!hecho) return;
+  $("hTit").textContent = hecho.ok ? "¡Recibimos tu pedido!" : "Falta un paso";
+  $("hTxt").textContent = !conectado ? "Así lo verá tu cliente. En esta vista previa el pedido no se registra."
+    : hecho.ok ? (hecho.qr ? "Te enviamos el código QR para pagar por WhatsApp. Si lo quieres ya, pídelo con el botón." : "Te escribimos por WhatsApp para confirmarlo. Si quieres agilizar, envíanoslo tú con el botón.")
+    : "No pudimos registrarlo por la conexión. Envíalo por WhatsApp para que nos llegue.";
+  $("hCod").textContent = hecho.codigo;
+  $("otro").textContent = hecho.ok ? "Hacer otro pedido" : "Intentar de nuevo";
+  $("wa").href = "https://wa.me/" + celular(wa) + "?text=" + encodeURIComponent(hecho.texto);
+  $("hLista").replaceChildren(...hecho.items.map(([n, k]) => { const l = mk("li"); l.append(mk("span", "", n), mk("b", "", "× " + k)); return l; }));
+  $("hTotal").textContent = pesos(hecho.total); $("hDatos").textContent = hecho.datos;
+}
+$("f").addEventListener("submit", async e => {
+  e.preventDefault();
+  if (falta()) return;
+  const b = $("conf-pedido"), q = cuenta(); if (b.disabled) return;
+  preparar(); b.disabled = true; b.textContent = "Enviando tu pedido…";
+  const datos = {codigo:codigo(), total:q.total, texto:mensaje(q) + "\nCódigo: " + codigo(), items:elegidos().map(p => [p.nombre, cant[p.id]]),
+    datos:(entrega() === "Domicilio" ? "Domicilio gratis, " + llegada().cuando + "\n" + direccion() : "Lo recoges. Te confirmamos el lugar por WhatsApp.") + "\nPago: " + pago(), qr:transfiere()};
+  datos.ok = await registrar(q);
+  b.disabled = false; b.textContent = "Confirmar pedido";
+  hecho = datos;
+  if (conectado && datos.ok) avisar(datos);
+  if (datos.ok) { cant = {}; meta = null; envio = {huella:"", id:""}; $("nota").value = ""; $("nt").open = false; }
+  guardar(); pintar(); verHecho();
+  $("pedido").scrollIntoView(); $("hecho").focus({preventScroll:true});
+  if (conectado) traer();
 });
-$("f").addEventListener("submit", e => e.preventDefault());
+$("otro").onclick = () => { const ok = hecho && hecho.ok; hecho = null; guardar(); verHecho(); $(ok ? "sabores" : "pedido").scrollIntoView(); };
 ["pagoE","pagoT"].forEach(i => $(i).addEventListener("change", () => { guardar(); pintar(); }));
 ["entD","entR"].forEach(i => $(i).addEventListener("change", () => { $("error").hidden = true; verEntrega(); guardar(); pintar(); if (entrega() === "Domicilio") $("dir").focus(); }));
 verEntrega(); $("nt").open = !!$("nota").value;
@@ -529,9 +576,8 @@ verEntrega(); $("nt").open = !!$("nota").value;
 ["nombre","nota","tel",...DIR].forEach(i => $(i).addEventListener("input", () => { $("error").hidden = true; guardar(); pintar(); }));
 $("vaciar").onclick = () => { cant = {}; meta = null; guardar(); pintar(); };
 $("copiar").onclick = async () => {
-  if (falta()) return;
   const b = $("copiar");
-  try { await navigator.clipboard.writeText(mensaje()); b.textContent = "Pedido copiado"; } catch (e) { b.textContent = "No se pudo copiar"; }
+  try { await navigator.clipboard.writeText(hecho.texto); b.textContent = "Pedido copiado"; } catch (e) { b.textContent = "No se pudo copiar"; }
   setTimeout(() => b.textContent = "Copiar el pedido", 2200);
 };
 
@@ -575,6 +621,7 @@ setInterval(() => { if (!document.hidden && listo) verLlegada(); }, 60000);
 function recibir(d) {
   const antes = wa + sinEntrega;
   if (d.whatsapp) wa = String(d.whatsapp);
+  correos = Array.isArray(d.correos) ? d.correos.map(String).slice(0, 2) : [];
   if (Array.isArray(d.sinEntrega)) sinEntrega = d.sinEntrega.map(String);
   const num = x => Math.max(0, Math.floor(Number(x) || 0));
   const nuevo = {
