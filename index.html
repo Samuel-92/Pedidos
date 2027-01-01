@@ -544,7 +544,7 @@ function avisar(h) {
 }
 /* Después de registrar: avisa y lleva al cliente a WhatsApp. Se va en la misma pestaña para que el navegador no lo bloquee.
    Solo ocurre una vez por pedido; al volver o recargar queda el botón. */
-const ESPERA = 5;
+const ESPERA = 15;
 let cuentaAtras = 0;
 function parar() { clearInterval(cuentaAtras); cuentaAtras = 0; $("salto").hidden = true; }
 function saltar() {
