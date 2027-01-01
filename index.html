@@ -152,11 +152,9 @@ fieldset input{width:20px;min-height:20px;height:20px;accent-color:var(--pinktex
 #conjBox{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end}#conjBox label:first-child{grid-column:1/-1}
 #fLlega{font-weight:700}
 #conf-pedido{border:0;width:100%;background:var(--pink);color:#fff;font-weight:700;font-size:18px;padding:15px;border-radius:99px;min-height:54px}#conf-pedido:disabled{opacity:.65;cursor:wait}
-#hecho{outline:0}#hTxt{margin-top:12px;max-width:46ch}
+#hecho{outline:0}#hTxt{margin:0 0 14px;max-width:46ch;font-size:19px;font-weight:700;line-height:1.35}
 #hCodBox{margin:20px 0;font-weight:500}#hCod{display:block;font:800 clamp(52px,9vw,76px)/1.05 "Bricolage Grotesque",system-ui,sans-serif;letter-spacing:.06em;color:var(--pinktext)}
 .hecho .recibo{background:var(--card);border-radius:20px;padding:20px}.recibo ul{list-style:none;margin:10px 0 0;padding:0}.recibo li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
-#salto{background:var(--card);border-radius:20px;padding:16px 18px 8px;margin-bottom:16px}#sTxt{font-weight:700}.yendo #hTxt,.yendo .fila,.yendo .recibo{display:none}
-.riel{height:6px;border-radius:9px;background:var(--line);overflow:hidden;margin-top:12px}#sBarra{display:block;height:100%;width:100%;background:#0f7a3d;transform-origin:left}
 #hTotal{font-size:32px;font-weight:700;margin-top:12px}#hDatos{white-space:pre-line;margin-top:6px;color:var(--soft)}
 #error{color:light-dark(#A81919,#FFA398);font-weight:700}
 .nota{font-size:14px;color:var(--soft)}
@@ -166,9 +164,8 @@ fieldset input{width:20px;min-height:20px;height:20px;accent-color:var(--pinktex
 <div class="in hecho" id="hecho" tabindex="-1" hidden>
   <div>
     <h2 id="hTit"></h2>
-    <p id="hTxt"></p>
     <p id="hCodBox">Tu código<b id="hCod"></b></p>
-    <div id="salto" hidden><p role="status" id="sTxt"></p><div class="riel" aria-hidden="true"><i id="sBarra"></i></div><button type="button" class="min" id="sNo">Quedarme aquí</button></div>
+    <p id="hTxt"></p>
     <a id="wa" href="https://wa.me/" target="_blank" rel="noopener">Confirmar por WhatsApp</a>
     <div class="fila"><button type="button" class="min" id="copiar">Copiar el pedido</button><button type="button" class="min" id="otro">Hacer otro pedido</button></div>
   </div>
@@ -542,36 +539,12 @@ function avisar(h) {
   correos.forEach(k => fetch("https://api.web3forms.com/submit", {method:"POST", keepalive:true, headers:{"Content-Type":"application/json", Accept:"application/json"},
     body:JSON.stringify({access_key:k, subject:"Nuevo pedido " + h.codigo + " · " + pesos(h.total), from_name:"Cositas de Lucía", message:texto})}).catch(() => {}));
 }
-/* Después de registrar: avisa y lleva al cliente a WhatsApp, una sola vez por pedido.
-   Chrome solo deja abrir otra app durante unos 5 segundos después del último toque. Pasado ese tiempo muestra
-   la página intermedia de WhatsApp, así que el salto se mide desde el toque y, si ya no alcanza, queda el botón. */
-const LIMITE = 4400, MINIMO = 2500;
-let cuentaAtras = 0;
-function parar() { clearInterval(cuentaAtras); cuentaAtras = 0; $("salto").hidden = true; $("hecho").classList.remove("yendo"); }
-function saltar(toque) {
-  parar();
-  const fin = toque + LIMITE, total = fin - performance.now();
-  if (total < MINIMO || (celular(wa).length < 11 && conectado)) return;
-  $("salto").hidden = false; $("hecho").classList.add("yendo");
-  $("sTxt").textContent = "Te llevamos a WhatsApp para terminar de confirmarlo.";
-  const ver = () => {
-    const falta = fin - performance.now();
-    $("sBarra").style.transform = "scaleX(" + Math.max(0, falta / total) + ")";
-    if (falta > 0) return;
-    parar();
-    if (!conectado) $("hTxt").textContent = "Aquí se abre WhatsApp con el mensaje listo. En esta vista previa no se abre solo.";
-    else if (!document.hidden && (!navigator.userActivation || navigator.userActivation.isActive)) location.href = $("wa").href;
-  };
-  ver(); cuentaAtras = setInterval(ver, 100);
-}
-$("sNo").onclick = parar;
-$("wa").addEventListener("click", parar);
 function verHecho() {
   $("hecho").hidden = !hecho; $("armar").hidden = !!hecho;
-  if (!hecho) return parar();
+  if (!hecho) return;
   $("hTit").textContent = hecho.ok ? "¡Recibimos tu pedido!" : "Falta un paso";
   $("hTxt").textContent = !conectado ? "Así lo verá tu cliente. En esta vista previa el pedido no se registra."
-    : hecho.ok ? "Ya quedó registrado. Para terminar de confirmarlo, envíanos por WhatsApp el mensaje que te dejamos listo" + (hecho.qr ? " y te mandamos el código QR para pagar." : ".")
+    : hecho.ok ? "Por favor, toca el botón verde de WhatsApp para confirmar tu pedido."
     : "No pudimos registrarlo por la conexión. Envíalo por WhatsApp para que nos llegue.";
   $("hCod").textContent = hecho.codigo;
   $("otro").textContent = hecho.ok ? "Hacer otro pedido" : "Intentar de nuevo";
@@ -582,7 +555,7 @@ function verHecho() {
 $("f").addEventListener("submit", async e => {
   e.preventDefault();
   if (falta()) return;
-  const b = $("conf-pedido"), q = cuenta(), toque = performance.now(); if (b.disabled) return;
+  const b = $("conf-pedido"), q = cuenta(); if (b.disabled) return;
   preparar(); b.disabled = true; b.textContent = "Enviando tu pedido…";
   const datos = {codigo:codigo(), total:q.total, texto:mensaje(q) + "\nCódigo: " + codigo(), items:elegidos().map(p => [p.nombre, cant[p.id]]),
     datos:(entrega() === "Domicilio" ? "Domicilio gratis, " + llegada().cuando + "\n" + direccion() : "Lo recoges. Te confirmamos el lugar por WhatsApp.") + "\nPago: " + pago(), qr:transfiere()};
@@ -594,7 +567,6 @@ $("f").addEventListener("submit", async e => {
   if (datos.ok) { cant = {}; meta = null; envio = {huella:"", id:""}; $("nota").value = ""; $("nt").open = false; }
   guardar(); pintar(); verHecho();
   $("pedido").scrollIntoView(); $("hecho").focus({preventScroll:true});
-  if (datos.ok) saltar(toque);
   if (conectado) traer();
 });
 $("otro").onclick = () => { const ok = hecho && hecho.ok; hecho = null; guardar(); verHecho(); $(ok ? "sabores" : "pedido").scrollIntoView(); };
