@@ -155,6 +155,8 @@ fieldset input{width:20px;min-height:20px;height:20px;accent-color:var(--pinktex
 #hecho{outline:0}#hTxt{margin-top:12px;max-width:46ch}
 #hCodBox{margin:20px 0;font-weight:500}#hCod{display:block;font:800 clamp(52px,9vw,76px)/1.05 "Bricolage Grotesque",system-ui,sans-serif;letter-spacing:.06em;color:var(--pinktext)}
 .hecho .recibo{background:var(--card);border-radius:20px;padding:20px}.recibo ul{list-style:none;margin:10px 0 0;padding:0}.recibo li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+#salto{background:var(--card);border-radius:20px;padding:16px 18px 8px;margin-bottom:16px}#sTxt{font-weight:700}#sCuenta{color:var(--soft);font-variant-numeric:tabular-nums}
+.riel{height:6px;border-radius:9px;background:var(--line);overflow:hidden;margin-top:12px}#sBarra{display:block;height:100%;width:100%;background:#0f7a3d;transform-origin:left}
 #hTotal{font-size:32px;font-weight:700;margin-top:12px}#hDatos{white-space:pre-line;margin-top:6px;color:var(--soft)}
 #error{color:light-dark(#A81919,#FFA398);font-weight:700}
 .nota{font-size:14px;color:var(--soft)}
@@ -166,7 +168,8 @@ fieldset input{width:20px;min-height:20px;height:20px;accent-color:var(--pinktex
     <h2 id="hTit"></h2>
     <p id="hTxt"></p>
     <p id="hCodBox">Tu código<b id="hCod"></b></p>
-    <a id="wa" href="https://wa.me/" target="_blank" rel="noopener">Enviar por WhatsApp</a>
+    <div id="salto" hidden><p role="status" id="sTxt"></p><p id="sCuenta" aria-hidden="true"></p><div class="riel" aria-hidden="true"><i id="sBarra"></i></div><button type="button" class="min" id="sNo">Quedarme aquí</button></div>
+    <a id="wa" href="https://wa.me/" target="_blank" rel="noopener">Confirmar por WhatsApp</a>
     <div class="fila"><button type="button" class="min" id="copiar">Copiar el pedido</button><button type="button" class="min" id="otro">Hacer otro pedido</button></div>
   </div>
   <div class="recibo"><h3>Resumen</h3><ul id="hLista"></ul><p class="big" id="hTotal"></p><p id="hDatos"></p></div>
@@ -539,12 +542,34 @@ function avisar(h) {
   correos.forEach(k => fetch("https://api.web3forms.com/submit", {method:"POST", keepalive:true, headers:{"Content-Type":"application/json", Accept:"application/json"},
     body:JSON.stringify({access_key:k, subject:"Nuevo pedido " + h.codigo + " · " + pesos(h.total), from_name:"Cositas de Lucía", message:texto})}).catch(() => {}));
 }
+/* Después de registrar: avisa y lleva al cliente a WhatsApp. Se va en la misma pestaña para que el navegador no lo bloquee.
+   Solo ocurre una vez por pedido; al volver o recargar queda el botón. */
+const ESPERA = 5;
+let cuentaAtras = 0;
+function parar() { clearInterval(cuentaAtras); cuentaAtras = 0; $("salto").hidden = true; }
+function saltar() {
+  parar();
+  if (celular(wa).length < 11 && conectado) return;
+  let n = ESPERA; $("salto").hidden = false;
+  $("sTxt").textContent = "Te vamos a llevar a WhatsApp para terminar de confirmar tu pedido.";
+  const ver = () => { $("sCuenta").textContent = "Se abre en " + n + (n === 1 ? " segundo" : " segundos"); $("sBarra").style.transform = "scaleX(" + n / ESPERA + ")"; };
+  ver();
+  cuentaAtras = setInterval(() => {
+    if (document.hidden) return;
+    if (--n > 0) return ver();
+    parar();
+    if (conectado) location.href = $("wa").href;
+    else $("hTxt").textContent = "Aquí se abre WhatsApp con el mensaje listo. En esta vista previa no se abre solo.";
+  }, 1000);
+}
+$("sNo").onclick = parar;
+$("wa").addEventListener("click", parar);
 function verHecho() {
   $("hecho").hidden = !hecho; $("armar").hidden = !!hecho;
-  if (!hecho) return;
+  if (!hecho) return parar();
   $("hTit").textContent = hecho.ok ? "¡Recibimos tu pedido!" : "Falta un paso";
   $("hTxt").textContent = !conectado ? "Así lo verá tu cliente. En esta vista previa el pedido no se registra."
-    : hecho.ok ? (hecho.qr ? "Te enviamos el código QR para pagar por WhatsApp. Si lo quieres ya, pídelo con el botón." : "Te escribimos por WhatsApp para confirmarlo. Si quieres agilizar, envíanoslo tú con el botón.")
+    : hecho.ok ? "Ya quedó registrado. Para terminar de confirmarlo, envíanos por WhatsApp el mensaje que te dejamos listo" + (hecho.qr ? " y te mandamos el código QR para pagar." : ".")
     : "No pudimos registrarlo por la conexión. Envíalo por WhatsApp para que nos llegue.";
   $("hCod").textContent = hecho.codigo;
   $("otro").textContent = hecho.ok ? "Hacer otro pedido" : "Intentar de nuevo";
@@ -561,11 +586,13 @@ $("f").addEventListener("submit", async e => {
     datos:(entrega() === "Domicilio" ? "Domicilio gratis, " + llegada().cuando + "\n" + direccion() : "Lo recoges. Te confirmamos el lugar por WhatsApp.") + "\nPago: " + pago(), qr:transfiere()};
   datos.ok = await registrar(q);
   b.disabled = false; b.textContent = "Confirmar pedido";
+  if (datos.ok) datos.texto = datos.texto.replace("Quiero hacer este pedido:", "Acabo de hacer este pedido y quiero terminar de confirmarlo:");
   hecho = datos;
   if (conectado && datos.ok) avisar(datos);
   if (datos.ok) { cant = {}; meta = null; envio = {huella:"", id:""}; $("nota").value = ""; $("nt").open = false; }
   guardar(); pintar(); verHecho();
   $("pedido").scrollIntoView(); $("hecho").focus({preventScroll:true});
+  if (datos.ok) saltar();
   if (conectado) traer();
 });
 $("otro").onclick = () => { const ok = hecho && hecho.ok; hecho = null; guardar(); verHecho(); $(ok ? "sabores" : "pedido").scrollIntoView(); };
